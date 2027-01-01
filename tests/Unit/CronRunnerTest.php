@@ -38,6 +38,26 @@ class CronRunnerTest extends TestCase {
         $this->assertSame('square.item.ABC', $seen['job_key']);
     }
 
+    public function testRunJobDecodesBase64Payload(): void {
+        $repo = $this->getMockBuilder(CronJobRepository::class)->disableOriginalConstructor()->onlyMethods(['markRun','due'])->getMock();
+        $repo->expects($this->once())->method('markRun');
+        $seen = [];
+        $runner = new CronRunner($repo, function ($hook, &$payload) use (&$seen) {
+            $seen = $payload;
+            $payload['message'] = 'ok';
+        });
+        $runner->runJob([
+            'id' => 10,
+            'job_key' => 'square.item.XYZ',
+            'module' => 'ksf_FA_Square',
+            'hook' => 'ksf_square_cron_sync_item',
+            'interval_minutes' => 5,
+            'payload' => base64_encode('{"stock_id":"XYZ","trigger":"pa_save"}'),
+        ]);
+        $this->assertSame('XYZ', $seen['stock_id']);
+        $this->assertSame('pa_save', $seen['trigger']);
+    }
+
     public function testRunJobRecordsFailure(): void {
         $repo = $this->getMockBuilder(CronJobRepository::class)->disableOriginalConstructor()->onlyMethods(['markRun','due'])->getMock();
         $repo->expects($this->once())->method('markRun')->with(1, 'error', $this->stringContains('boom'), $this->anything(), 5);

@@ -99,9 +99,10 @@ class CronJobRepository {
         if ($encoded === false) {
             $encoded = '{}';
         }
+        $stored = base64_encode($encoded);
         $sql = "INSERT INTO `{$this->table}` (job_key,module,hook,description,interval_minutes,enabled,one_shot,payload,next_run_at,created_at,updated_at)
                 VALUES (" . db_escape($jobKey) . "," . db_escape($module) . "," . db_escape($hook) . "," . db_escape($description) . ","
-                . (int)max(1, $delayMinutes) . ",1,1," . db_escape($encoded) . "," . db_escape($next) . "," . db_escape($now) . "," . db_escape($now) . ")
+                . (int)max(1, $delayMinutes) . ",1,1," . db_escape($stored) . "," . db_escape($next) . "," . db_escape($now) . "," . db_escape($now) . ")
                 ON DUPLICATE KEY UPDATE module=VALUES(module),hook=VALUES(hook),description=VALUES(description),
                     interval_minutes=VALUES(interval_minutes),enabled=1,one_shot=1,payload=VALUES(payload),
                     next_run_at=VALUES(next_run_at),last_status=NULL,last_message=NULL,updated_at=VALUES(updated_at)";

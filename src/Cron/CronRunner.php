@@ -40,6 +40,12 @@ class CronRunner {
         ];
         if (!empty($job['payload'])) {
             $stored = is_string($job['payload']) ? json_decode($job['payload'], true) : $job['payload'];
+            if (!is_array($stored) && is_string($job['payload'])) {
+                $decoded = base64_decode($job['payload'], true);
+                if ($decoded !== false) {
+                    $stored = json_decode($decoded, true);
+                }
+            }
             if (is_array($stored)) {
                 $payload = array_merge($payload, $stored);
             }
