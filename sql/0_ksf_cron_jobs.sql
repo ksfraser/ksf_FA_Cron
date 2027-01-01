@@ -11,6 +11,8 @@ CREATE TABLE IF NOT EXISTS `0_ksf_cron_jobs` (
   `last_status` varchar(32) DEFAULT NULL,
   `last_message` text,
   `last_duration_ms` int(11) DEFAULT NULL,
+  `payload` text,
+  `one_shot` tinyint(1) NOT NULL DEFAULT 0,
   `created_at` datetime NOT NULL,
   `updated_at` datetime NOT NULL,
   PRIMARY KEY (`id`),

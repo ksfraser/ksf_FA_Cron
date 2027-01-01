@@ -23,6 +23,8 @@ class CronJobRepository {
           `last_status` varchar(32) DEFAULT NULL,
           `last_message` text,
           `last_duration_ms` int(11) DEFAULT NULL,
+          `payload` text,
+          `one_shot` tinyint(1) NOT NULL DEFAULT 0,
           `created_at` datetime NOT NULL,
           `updated_at` datetime NOT NULL,
           PRIMARY KEY (`id`),
@@ -30,6 +32,16 @@ class CronJobRepository {
           KEY `idx_due` (`enabled`,`next_run_at`)
         ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4";
         db_query($sql, 'Failed to ensure cron jobs table');
+
+        $this->ensureColumn('payload', 'TEXT NULL');
+        $this->ensureColumn('one_shot', 'TINYINT(1) NOT NULL DEFAULT 0');
+    }
+
+    private function ensureColumn(string $column, string $definition): void {
+        $res = db_query("SHOW COLUMNS FROM `{$this->table}` LIKE " . db_escape($column), 'Failed to inspect cron jobs columns');
+        if ($res === false || !db_fetch_assoc($res)) {
+            db_query("ALTER TABLE `{$this->table}` ADD COLUMN `{$column}` {$definition}", 'Failed to add cron jobs column');
+        }
     }
 
     public function upsert(string $jobKey, string $module, string $hook, string $description, int $intervalMinutes): void {
@@ -59,11 +71,41 @@ class CronJobRepository {
     public function markRun(int $id, string $status, string $message, int $durationMs, int $intervalMinutes): void {
         $now = date('Y-m-d H:i:s');
         $next = date('Y-m-d H:i:s', time() + max(1, $intervalMinutes) * 60);
+        $oneShot = false;
+        $rowRes = db_query("SELECT one_shot FROM `{$this->table}` WHERE id=" . (int)$id, 'Failed to inspect cron job');
+        if ($rowRes !== false && ($row = db_fetch_assoc($rowRes))) {
+            $oneShot = !empty($row['one_shot']);
+        }
+        $enabledSql = ($oneShot && $status === 'ok') ? ', enabled=0' : '';
         $sql = "UPDATE `{$this->table}` SET last_run_at=" . db_escape($now) . ", next_run_at=" . db_escape($next)
             . ", last_status=" . db_escape($status) . ", last_message=" . db_escape($message)
             . ", last_duration_ms=" . (int)$durationMs . ", updated_at=" . db_escape($now)
+            . $enabledSql
             . " WHERE id=" . (int)$id;
         db_query($sql, 'Failed to update cron job run');
+    }
+
+    public function scheduleOnce(
+        string $jobKey,
+        string $module,
+        string $hook,
+        string $description,
+        int $delayMinutes,
+        array $payload = []
+    ): void {
+        $now = date('Y-m-d H:i:s');
+        $next = date('Y-m-d H:i:s', time() + max(1, $delayMinutes) * 60);
+        $encoded = json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        if ($encoded === false) {
+            $encoded = '{}';
+        }
+        $sql = "INSERT INTO `{$this->table}` (job_key,module,hook,description,interval_minutes,enabled,one_shot,payload,next_run_at,created_at,updated_at)
+                VALUES (" . db_escape($jobKey) . "," . db_escape($module) . "," . db_escape($hook) . "," . db_escape($description) . ","
+                . (int)max(1, $delayMinutes) . ",1,1," . db_escape($encoded) . "," . db_escape($next) . "," . db_escape($now) . "," . db_escape($now) . ")
+                ON DUPLICATE KEY UPDATE module=VALUES(module),hook=VALUES(hook),description=VALUES(description),
+                    interval_minutes=VALUES(interval_minutes),enabled=1,one_shot=1,payload=VALUES(payload),
+                    next_run_at=VALUES(next_run_at),last_status=NULL,last_message=NULL,updated_at=VALUES(updated_at)";
+        db_query($sql, 'Failed to schedule cron job');
     }
 
     public function setEnabled(int $id, bool $enabled): void {

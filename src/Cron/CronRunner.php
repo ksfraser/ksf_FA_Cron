@@ -38,6 +38,12 @@ class CronRunner {
             'hook' => $job['hook'],
             'triggered_at' => date('c'),
         ];
+        if (!empty($job['payload'])) {
+            $stored = is_string($job['payload']) ? json_decode($job['payload'], true) : $job['payload'];
+            if (is_array($stored)) {
+                $payload = array_merge($payload, $stored);
+            }
+        }
         $status = 'ok';
         $message = 'ok';
         try {

@@ -16,6 +16,28 @@ class CronRunnerTest extends TestCase {
         $this->assertSame('ok', $res['status']);
     }
 
+    public function testRunJobPassesStoredPayloadToHook(): void {
+        $repo = $this->getMockBuilder(CronJobRepository::class)->disableOriginalConstructor()->onlyMethods(['markRun','due'])->getMock();
+        $repo->expects($this->once())->method('markRun')->with(9, 'ok', 'synced', $this->anything(), 5);
+        $seen = [];
+        $runner = new CronRunner($repo, function ($hook, &$payload) use (&$seen) {
+            $seen = $payload;
+            $payload['message'] = 'synced';
+        });
+        $res = $runner->runJob([
+            'id' => 9,
+            'job_key' => 'square.item.ABC',
+            'module' => 'ksf_FA_Square',
+            'hook' => 'ksf_square_cron_sync_item',
+            'interval_minutes' => 5,
+            'payload' => '{"stock_id":"ABC","trigger":"pa_save"}',
+        ]);
+        $this->assertSame('ok', $res['status']);
+        $this->assertSame('ABC', $seen['stock_id']);
+        $this->assertSame('pa_save', $seen['trigger']);
+        $this->assertSame('square.item.ABC', $seen['job_key']);
+    }
+
     public function testRunJobRecordsFailure(): void {
         $repo = $this->getMockBuilder(CronJobRepository::class)->disableOriginalConstructor()->onlyMethods(['markRun','due'])->getMock();
         $repo->expects($this->once())->method('markRun')->with(1, 'error', $this->stringContains('boom'), $this->anything(), 5);
